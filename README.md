@@ -39,16 +39,15 @@ Add `--json` for JSON output. `loupe --help` lists every option.
 
 `--changed` and `--branch` fail when a file gets worse or a new file scores below 9. `--pr` fetches the branch and checks it in a temporary folder, so your own files aren't touched.
 
-It looks like this:
+Checking a file:
 
-```
-$ loupe src/checkout.js
-src/checkout.js:1: Score 8.95, 412 lines of code
-src/checkout.js:1: Long function costs 0.6 in 2 places. Move each step into its own named function...
-src/checkout.js:1: Complex function costs 0.45 in 1 place. Move groups of related branches into...
-src/checkout.js:88: [Long function] placeOrder: 140 lines of code (limit 70) (-0.36)
-...
-```
+![loupe src/shipping.js: the score, the costliest problems with a suggested fix, then each finding with its line](docs/review-file.svg)
+
+Reviewing a branch, while it runs and when it is done:
+
+![loupe --pr feature/express, showing the step it is on](docs/progress.svg)
+
+![loupe --pr feature/express: what got worse, what was copied and what nothing uses](docs/review-branch.svg)
 
 ## Use it with an AI agent
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 100" width="880" height="100" role="img" aria-label="loupe --pr feature/express">
+<rect x="0.5" y="0.5" width="879" height="99" rx="8" fill="#f7f6f2" stroke="#d5d3cb"/>
+<circle cx="20" cy="17" r="5" fill="#e0665c"/><circle cx="37" cy="17" r="5" fill="#e0b04c"/><circle cx="54" cy="17" r="5" fill="#6bb35f"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#24231f">
+<text xml:space="preserve" x="20.0" y="55" textLength="16.8" fill="#2e7d32">$ </text>
+<text xml:space="preserve" x="36.8" y="55" textLength="218.4">loupe --pr feature/express</text>
+<text xml:space="preserve" x="20.0" y="75" textLength="8.4" fill="#1f7a8c">⠴</text>
+<text xml:space="preserve" x="28.4" y="75" textLength="285.6"> Looking for unused code (5/6)... </text>
+<text xml:space="preserve" x="314.0" y="75" textLength="16.8" opacity="0.6">0s</text>
+</g>
+</svg>
