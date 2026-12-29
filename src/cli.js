@@ -3,10 +3,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { reviewFile } from './review.js';
 import { checkBranch, checkUncommitted } from './changes.js';
+import { colorize } from './colors.js';
 import { checkAddedArchitecture, checkArchitecture } from './architecture.js';
 import { findAddedDuplicates, findDuplicates } from './duplicates.js';
 import { DEFAULT_LIMIT, DEFAULT_SINCE, findHotspots } from './hotspots.js';
 import { findOverlap } from './overlap.js';
+import { startProgress } from './progress.js';
 import { pullRequestLines, reviewPullRequest } from './pull-request.js';
 import { findAddedUnused, findUnused } from './unused.js';
 
@@ -175,10 +177,10 @@ const reviewOverlap = (args, asJson) => {
   return { text: asJson ? JSON.stringify(report, null, 2) : overlapLines(report).join('\n'), failed: false };
 };
 
-const reviewPr = async (args, asJson) => {
+const reviewPr = async (args, asJson, onStep) => {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { base: { type: 'string' } } });
   if (positionals.length !== 1) throw new Error('name one branch, as in: loupe --pr feature/search');
-  const report = await reviewPullRequest(path.resolve('.'), positionals[0], { base: values.base });
+  const report = await reviewPullRequest(path.resolve('.'), positionals[0], { base: values.base, onStep });
   const failed = [report.worse, report.duplicates, report.unused, report.architecture, report.errors].some((list) => list.length > 0);
   return { text: asJson ? JSON.stringify(report, null, 2) : pullRequestLines(report).join('\n'), failed };
 };
@@ -192,14 +194,36 @@ const COMMANDS = new Map([
   ['--unused', reviewScope({ checkAll: findUnused, checkAdded: findAddedUnused, toLines: unusedLines })],
 ]);
 
+const PROGRESS_LABELS = new Map([
+  ['--changed', 'Checking your changes'],
+  ['--branch', 'Checking this branch'],
+  ['--pr', 'Reviewing the branch'],
+  ['--overlap', 'Comparing worktrees'],
+  ['--hotspots', 'Looking for hotspots'],
+  ['--duplicates', 'Looking for copied code'],
+  ['--architecture', 'Checking imports'],
+  ['--unused', 'Looking for unused code'],
+]);
+
+const run = async (args, asJson, onStep) => {
+  if (args[0] === '--changed' || args[0] === '--branch') return reviewChanges(args, asJson);
+  const command = COMMANDS.get(args[0]);
+  if (command) return command(args.slice(1), asJson, onStep);
+  return { text: await reviewFiles(args, asJson), failed: false };
+};
+
 const main = async (argv) => {
   const asJson = argv.includes('--json');
   const args = argv.filter((a) => a !== '--json');
   if (HELP_FLAGS.includes(args[0] ?? '--help')) return { text: USAGE, failed: args.length === 0 };
-  if (args[0] === '--changed' || args[0] === '--branch') return reviewChanges(args, asJson);
-  const command = COMMANDS.get(args[0]);
-  if (command) return command(args.slice(1), asJson);
-  return { text: await reviewFiles(args, asJson), failed: false };
+  const useColor = !asJson && process.stdout.hasColors?.();
+  const progress = startProgress(PROGRESS_LABELS.get(args[0]) ?? 'Reviewing');
+  try {
+    const { text, failed } = await run(args, asJson, progress.step);
+    return { text: useColor ? colorize(text) : text, failed };
+  } finally {
+    await progress.stop();
+  }
 };
 
 try {

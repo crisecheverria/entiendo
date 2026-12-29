@@ -1,6 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { checkAddedArchitecture } from './architecture.js';
 import { checkBranch } from './changes.js';
 import { findAddedDuplicates } from './duplicates.js';
@@ -8,6 +9,8 @@ import { findBase, git, isCommit, repoRoot, succeeds } from './git.js';
 import { findAddedUnused } from './unused.js';
 
 const SMALL_DROP = 0.1;
+
+const STEPS = ['Fetching from origin', 'Checking out the branch', 'Checking code health', 'Looking for copied code', 'Looking for unused code', 'Checking imports'];
 
 // The branch as the server has it comes first: a local one may be behind.
 const findBranch = (repo, branch) => {
@@ -49,19 +52,30 @@ const isSmall = (result) => dropOf(result) < SMALL_DROP && result.findings.every
 const toWorse = (result) => ({ ...result, small: isSmall(result), findings: result.findings.filter((f) => f.change !== 'fixed').sort((a, b) => b.penalty - a.penalty) });
 
 // Every check on what a branch adds, the files that got worse most first.
-export const reviewPullRequest = async (directory, branch, { base: wanted } = {}) => {
+// `onStep` hears what is about to run; a still step may ask for a password.
+export const reviewPullRequest = async (directory, branch, { base: wanted, onStep = () => {} } = {}) => {
+  const startStep = async (number, options) => {
+    onStep(`${STEPS[number - 1]} (${number}/${STEPS.length})`, options);
+    // The checks never let the event loop turn, so without this Ctrl+C would go unnoticed.
+    await nextTurn();
+  };
   const repo = repoRoot(directory);
+  await startStep(1, { still: true });
   const fetched = succeeds(repo, ['fetch', '--quiet', 'origin']);
   const ref = findBranch(repo, branch);
   const base = findBase(repo, wanted);
   const commit = git(repo, ['rev-parse', `${ref}^{commit}`]).trim();
+  await startStep(2);
   return withCheckout(repo, commit, async (folder) => {
-    const [health, duplicates, unused, architecture] = await Promise.all([
-      checkBranch(folder, base),
-      findAddedDuplicates(folder, { base }),
-      findAddedUnused(folder, { base }),
-      checkAddedArchitecture(folder, { base }),
-    ]);
+    await startStep(3);
+    const health = await checkBranch(folder, base);
+    await startStep(4);
+    const duplicates = await findAddedDuplicates(folder, { base });
+    await startStep(5);
+    const unused = await findAddedUnused(folder, { base });
+    await startStep(6);
+    const architecture = await checkAddedArchitecture(folder, { base });
+    await nextTurn();
     const worse = health.results.filter(isWorse).map(toWorse).sort((a, b) => dropOf(b) - dropOf(a));
     const errors = [...health.results, ...duplicates.errors, ...unused.errors, ...architecture.errors].filter((r) => r.error).map(({ name, error }) => ({ name, error }));
     const improved = health.results.filter((r) => r.verdict === 'improved').length;

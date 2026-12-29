@@ -33,6 +33,8 @@ npm link      # adds the `loupe` command
 
 Checking a file lists the costliest problems first, each with a suggested fix.
 
+In a terminal, loupe shows what it is doing while you wait. Colors are for terminals only too, and `NO_COLOR=1` turns them off. Piped output stays clean.
+
 Add `--json` for JSON output. `loupe --help` lists every option.
 
 `--changed` and `--branch` fail when a file gets worse or a new file scores below 9. `--pr` fetches the branch and checks it in a temporary folder, so your own files aren't touched.

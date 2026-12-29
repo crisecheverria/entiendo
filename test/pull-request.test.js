@@ -24,6 +24,7 @@ const state = () => [git('mine', 'status', '--porcelain'), git('mine', 'worktree
 let report;
 let existing;
 let untouched;
+const progress = [];
 
 before(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', at('theirs')]);
@@ -36,7 +37,7 @@ before(async () => {
   chmodSync(at('mine', '.git', 'hooks', 'post-checkout'), 0o755);
   existing = checkouts();
   const earlier = state();
-  report = await reviewPullRequest(at('mine'), 'feature/search');
+  report = await reviewPullRequest(at('mine'), 'feature/search', { onStep: (label, options) => progress.push([label, options?.still ?? false]) });
   untouched = earlier === state();
 });
 
@@ -45,6 +46,11 @@ after(() => rmSync(root, { recursive: true, force: true }));
 test('fetches the branch and lists what got worse, biggest drop first', () => {
   assert.deepEqual([report.branch, report.base, report.fetched], ['origin/feature/search', 'origin/HEAD', true]);
   assert.deepEqual(report.worse.map((r) => [r.name, r.small]), [['large.js', false], ['small.js', true]]);
+});
+
+test('says which step is running, and that only the fetch may ask for a password', () => {
+  assert.deepEqual(progress.map(([label]) => label.match(/\((.*)\)$/)[1]), ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']);
+  assert.deepEqual(progress.filter(([, still]) => still), [['Fetching from origin (1/6)', true]]);
 });
 
 test('runs the other checks on what the branch adds', () => {
