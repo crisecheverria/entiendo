@@ -1,6 +1,6 @@
-# loupe
+# entiendo
 
-A jeweller's magnifier for code. Scores how easy your code is to read and change, from 1 to 10. Use it from the terminal, or let an AI agent use it.
+Spanish for "I understand". Keeps the code your AI writes easy to read and change: it scores each file from 1 to 10, and tells you when a change makes one worse. Use it from the terminal, or let an AI agent use it.
 
 Your code is never uploaded: every check runs on your machine.
 
@@ -11,50 +11,62 @@ Works with JavaScript, TypeScript, Rust, Python, Go, Java and Lua.
 You need Node 24 or newer, and Git.
 
 ```sh
-git clone https://github.com/crisecheverria/loupe.git
-cd loupe
-npm install
-npm link      # adds the `loupe` command
+npm install -g entiendo
 ```
+
+To update, run `npm install -g entiendo@latest`, then restart your AI agent if it uses entiendo. `entiendo --version` shows the version you have, and [CHANGELOG.md](CHANGELOG.md) what is new.
+
+### Coming from loupe
+
+This project used to be called loupe. Links to the old GitHub address, and copies cloned from it, lead here. `.loupe.json` files still work. To switch to the new name:
+
+```sh
+npm uninstall -g @crisecheverria/loupe    # removes the old `loupe` command
+npm install -g entiendo
+claude mcp remove --scope user loupe      # only if you added it to Claude Code
+claude mcp add --scope user entiendo -- entiendo-mcp
+```
+
+Then change `loupe` to `entiendo` in your `AGENTS.md`, `CLAUDE.md` and scripts.
 
 ## Everyday use
 
 | I want to... | Run |
 |---|---|
-| Check a file | `loupe src/app.ts` |
-| Check my work before a commit | `loupe --changed` |
-| Check my branch before a pull request | `loupe --branch origin/main` |
-| Review someone else's branch | `loupe --pr feature/search` |
-| Find what to refactor first | `loupe --hotspots` |
-| Find code copied between files | `loupe --duplicates` |
-| Find code nothing uses | `loupe --unused` |
-| Find circular or forbidden imports | `loupe --architecture` |
-| See which worktrees change the same files | `loupe --overlap` |
+| Check a file | `entiendo src/app.ts` |
+| Check my work before a commit | `entiendo --changed` |
+| Check my branch before a pull request | `entiendo --branch origin/main` |
+| Review someone else's branch | `entiendo --pr feature/search` |
+| Find what to refactor first | `entiendo --hotspots` |
+| Find code copied between files | `entiendo --duplicates` |
+| Find code nothing uses | `entiendo --unused` |
+| Find circular or forbidden imports | `entiendo --architecture` |
+| See which worktrees change the same files | `entiendo --overlap` |
 
 Checking a file lists the costliest problems first, each with a suggested fix.
 
-In a terminal, loupe shows what it is doing while you wait. Colors are for terminals only too, and `NO_COLOR=1` turns them off. Piped output stays clean.
+In a terminal, entiendo shows what it is doing while you wait. Colors are for terminals only too, and `NO_COLOR=1` turns them off. Piped output stays clean.
 
-Add `--json` for JSON output. `loupe --help` lists every option.
+Add `--json` for JSON output. `entiendo --help` lists every option.
 
 `--changed` and `--branch` fail when a file gets worse, a new file scores below 9, or a file can't be read. `--branch` compares with origin's main branch unless you name another. A moved file is compared with its old self. `--pr` fetches the branch and checks it in a temporary folder, so your own files aren't touched.
 
 Checking a file:
 
-![loupe src/shipping.js: the score, the costliest problems with a suggested fix, then each finding with its line](docs/review-file.svg)
+![entiendo src/shipping.js: the score, the costliest problems with a suggested fix, then each finding with its line](docs/review-file.svg)
 
 Reviewing a branch, while it runs and when it is done:
 
-![loupe --pr feature/express, showing the step it is on](docs/progress.svg)
+![entiendo --pr feature/express, showing the step it is on](docs/progress.svg)
 
-![loupe --pr feature/express: what got worse, what was copied and what nothing uses](docs/review-branch.svg)
+![entiendo --pr feature/express: what got worse, what was copied and what nothing uses](docs/review-branch.svg)
 
 ## Use it with an AI agent
 
-**Claude Code**, from the loupe folder:
+**Claude Code**:
 
 ```sh
-claude mcp add --scope user loupe -- node "$PWD/src/server.js"
+claude mcp add --scope user entiendo -- entiendo-mcp
 ```
 
 **Other agents that support MCP** start the same local server. Many use a config like this one; check your agent's docs for where it goes:
@@ -62,18 +74,18 @@ claude mcp add --scope user loupe -- node "$PWD/src/server.js"
 ```json
 {
   "mcpServers": {
-    "loupe": { "command": "node", "args": ["/path/to/loupe/src/server.js"] }
+    "entiendo": { "command": "entiendo-mcp" }
   }
 }
 ```
 
-**Agents without MCP** can run the command. `loupe --changed --json` is easy for them to read.
+**Agents without MCP** can run the command. `entiendo --changed --json` is easy for them to read.
 
 Agents don't always check their work on their own, so tell them to in `AGENTS.md`, `CLAUDE.md` or similar:
 
-> Before you finish, run `loupe --changed`. If a file got worse, fix it and run it again.
+> Before you finish, run `entiendo --changed`. If a file got worse, fix it and run it again.
 
-loupe never uploads your code, but the agent you use may send it to its own AI service.
+entiendo never uploads your code, but the agent you use may send it to its own AI service.
 
 ## What lowers a score
 
@@ -89,7 +101,7 @@ Aim for 10. Treat findings as advice: two similar functions can be clearer than 
 
 ## Settings
 
-Optional. Put a `.loupe.json` at the root of the repository you check:
+Optional. Put a `.entiendo.json` at the root of the repository you check:
 
 ```json
 {
@@ -108,12 +120,18 @@ Optional. Put a `.loupe.json` at the root of the repository you check:
 ## Development
 
 ```sh
+git clone https://github.com/crisecheverria/entiendo.git
+cd entiendo
+npm install
 npm test
+npm link         # makes the `entiendo` command run this copy
 ```
+
+To release a version: describe it in `CHANGELOG.md`, run `npm version <patch|minor|major>`, then `git push --follow-tags`. GitHub tests the tagged version and publishes it to npm.
 
 ## Credits
 
-The idea of scoring code this way comes from [CodeScene](https://codescene.com) and its Code Health metric. loupe is a separate project with its own scoring, and isn't connected to CodeScene or endorsed by them. Its scores are not Code Health scores.
+The idea of scoring code this way comes from [CodeScene](https://codescene.com) and its Code Health metric. entiendo is a separate project with its own scoring, and isn't connected to CodeScene or endorsed by them. Its scores are not Code Health scores.
 
 It builds on [ESLint](https://eslint.org), [eslint-plugin-sonarjs](https://github.com/SonarSource/SonarJS) and [tree-sitter](https://tree-sitter.github.io).
 

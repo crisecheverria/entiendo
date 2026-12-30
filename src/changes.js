@@ -22,7 +22,7 @@ const changedSince = (repo, ref) => names(git(repo, ['diff', '-z', '--name-only'
 // Git only pairs a moved file with its old name when it knows the new one, so new files are
 // announced in a copy of the index. The repository's own index stays as it is.
 const withNewFiles = (repo, work) => {
-  const scratch = mkdtempSync(path.join(tmpdir(), 'loupe-index-'));
+  const scratch = mkdtempSync(path.join(tmpdir(), 'entiendo-index-'));
   try {
     const index = path.join(scratch, 'index');
     const own = git(repo, ['rev-parse', '--path-format=absolute', '--git-path', 'index']).trim();

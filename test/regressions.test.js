@@ -27,7 +27,7 @@ const found = ({ findings }) => findings.map((f) => `${f.rule}: ${f.name}:${f.li
 const pkg = (fields) => JSON.stringify({ name: 'app', ...fields }, null, 2);
 
 beforeEach(() => {
-  repo = mkdtempSync(path.join(tmpdir(), 'loupe-regressions-'));
+  repo = mkdtempSync(path.join(tmpdir(), 'entiendo-regressions-'));
   git('init', '-q', '-b', 'main');
   git('commit', '-q', '--allow-empty', '-m', 'first');
 });
@@ -104,7 +104,7 @@ test('unused: exports written apart from their declaration are checked', async (
 
 test('unused dependencies: git settings change nothing and ignored folders are left out', async () => {
   write({
-    '.loupe.json': '{ "ignore": ["old/"] }',
+    '.entiendo.json': '{ "ignore": ["old/"] }',
     'package.json': pkg({ main: 'i.js', dependencies: { left: '1', right: '1' } }),
     'i.js': "import x from 'left';\nx();\n",
     'old/package.json': '{ "name": "old", "dependencies": { "zzz": "1" } }',
@@ -150,12 +150,12 @@ test('a broken package.json is reported and the checks go on', async () => {
   const architecture = await checkArchitecture(repo);
   assert.deepEqual([architecture.errors.map((e) => e.name), architecture.findings.length], [['bad/package.json'], 1]);
   assert.deepEqual((await findUnused(repo)).errors.map((e) => e.name), ['bad/package.json']);
-  write({ '.loupe.json': '{ "ignore": ["bad/"] }' });
+  write({ '.entiendo.json': '{ "ignore": ["bad/"] }' });
   assert.deepEqual((await checkArchitecture(repo)).errors, []);
 });
 
 test('one Python import statement gives one finding', async () => {
-  write({ '.loupe.json': '{ "architecture": { "forbidden": [{ "from": "a.py", "to": "db/" }] } }', 'db/__init__.py': '', 'db/m.py': '', 'a.py': 'from db.m import A, B, C\n' });
+  write({ '.entiendo.json': '{ "architecture": { "forbidden": [{ "from": "a.py", "to": "db/" }] } }', 'db/__init__.py': '', 'db/m.py': '', 'a.py': 'from db.m import A, B, C\n' });
   assert.equal((await checkArchitecture(repo)).findings.length, 1);
 });
 

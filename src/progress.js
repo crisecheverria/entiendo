@@ -6,7 +6,7 @@ const CLEAR_LINE = '\r\x1b[K';
 
 const SILENT = { step: () => {}, stop: async () => {} };
 
-// Shows what loupe is doing, on stderr and only in a terminal, so piped output stays clean.
+// Shows what entiendo is doing, on stderr and only in a terminal, so piped output stays clean.
 // The checks block the main thread, where a timer would freeze, so a worker draws the line.
 export const startProgress = (label, { stream = process.stderr, term = process.env.TERM } = {}) => {
   if (!stream.isTTY || term === 'dumb') return SILENT;

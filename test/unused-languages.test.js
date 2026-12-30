@@ -8,14 +8,14 @@ import { findUnused } from '../src/unused.js';
 
 let repo;
 beforeEach(() => {
-  repo = mkdtempSync(path.join(tmpdir(), 'loupe-unused-'));
+  repo = mkdtempSync(path.join(tmpdir(), 'entiendo-unused-'));
   execFileSync('git', ['-C', repo, 'init', '-q', '-b', 'main']);
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 // The names found: `name` for unused, `name (tests)` for used by tests only.
 const unusedIn = async (files, settings) => {
-  Object.entries({ ...files, ...(settings && { '.loupe.json': JSON.stringify({ unused: settings }) }) }).forEach(([name, text]) => {
+  Object.entries({ ...files, ...(settings && { '.entiendo.json': JSON.stringify({ unused: settings }) }) }).forEach(([name, text]) => {
     mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
     writeFileSync(path.join(repo, name), text);
   });

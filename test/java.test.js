@@ -9,7 +9,7 @@ import { findUnused } from '../src/unused.js';
 
 let repo;
 beforeEach(() => {
-  repo = mkdtempSync(path.join(tmpdir(), 'loupe-java-'));
+  repo = mkdtempSync(path.join(tmpdir(), 'entiendo-java-'));
   execFileSync('git', ['-C', repo, 'init', '-q', '-b', 'main']);
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));

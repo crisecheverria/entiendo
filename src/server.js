@@ -12,12 +12,13 @@ import { findOverlap } from './overlap.js';
 import { findAddedUnused, findUnused } from './unused.js';
 import { CONFIG_FILE, loadConfig } from './config.js';
 import { findBase, repoRoot } from './git.js';
+import manifest from '../package.json' with { type: 'json' };
 
 const SCALE = 'Scores run from 10.0 (optimal) to 1.0. 9.0-9.9 is green, 4.0-8.9 yellow (technical debt), below 4.0 red.';
 const LANGUAGES = 'JS/TS, Rust, Python, Go, Java or Lua';
 const OFFLINE = 'Runs fully offline on this machine (ESLint, sonarjs and tree-sitter); nothing is sent anywhere.';
 
-const server = new McpServer({ name: 'loupe', version: '0.1.0' });
+const server = new McpServer({ name: 'entiendo', version: manifest.version });
 
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 const failure = (error) => ({ isError: true, content: [{ type: 'text', text: String(error?.message ?? error) }] });

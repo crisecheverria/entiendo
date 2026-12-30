@@ -11,32 +11,34 @@ import { findOverlap } from './overlap.js';
 import { startProgress } from './progress.js';
 import { pullRequestLines, reviewPullRequest } from './pull-request.js';
 import { findAddedUnused, findUnused } from './unused.js';
+import manifest from '../package.json' with { type: 'json' };
 
 const USAGE = `Usage:
-  loupe <file>...                 review files, costliest problem first (quickfix format: file:line: message)
-  loupe --changed [repo]          uncommitted changes vs HEAD
-  loupe --branch [base]           this branch vs base (default: origin's main branch)
-  loupe --pr <branch>             review someone's branch: every check, only what got worse, biggest drop first
+  entiendo <file>...              review files, costliest problem first (quickfix format: file:line: message)
+  entiendo --changed [repo]       uncommitted changes vs HEAD
+  entiendo --branch [base]        this branch vs base (default: origin's main branch)
+  entiendo --pr <branch>          review someone's branch: every check, only what got worse, biggest drop first
     --base <ref>                  what it will be merged into (default: origin's main branch)
-  loupe --hotspots [dir]          unhealthy files that change often: what to refactor first
+  entiendo --hotspots [dir]       unhealthy files that change often: what to refactor first
     --since <date>                history to count (default "${DEFAULT_SINCE}")
     --limit <n>                   files to list (default ${DEFAULT_LIMIT})
-  loupe --duplicates [dir]        code that also exists in another file (tests left out)
+  entiendo --duplicates [dir]     code that also exists in another file (tests left out)
     --changed                     only code you added since the last commit
     --branch <base>               only code added on this branch
     --limit <n>                   blocks to list (default ${DEFAULT_LIMIT})
-  loupe --architecture [dir]      circular, forbidden and undeclared imports (tests left out)
+  entiendo --architecture [dir]   circular, forbidden and undeclared imports (tests left out)
     --changed                     only imports you added since the last commit
     --branch <base>               only imports added on this branch
-  loupe --unused [dir]            files, exports and dependencies nothing uses
+  entiendo --unused [dir]         files, exports and dependencies nothing uses
     --changed                     only code you added since the last commit
     --branch <base>               only code added on this branch
-  loupe --overlap [repo]          git worktrees that change the same files, and likely merge conflicts
+  entiendo --overlap [repo]       git worktrees that change the same files, and likely merge conflicts
     --base <ref>                  what they will be merged into (default: origin's main branch)
     --file <path>                 only which other worktrees change this file or folder (repeatable)
-  loupe --json ...                print JSON instead
+  entiendo --json ...             print JSON instead
+  entiendo --version              print the version
 
-Settings: an optional .loupe.json at the repo root, for example
+Settings: an optional .entiendo.json at the repo root, for example
   {
     "limits": { "complexity": 12, "functionLoc": 90 },
     "ignore": ["public/js/texts.js", "legacy/", "**/*.stories.tsx"],
@@ -179,7 +181,7 @@ const reviewOverlap = (args, asJson) => {
 
 const reviewPr = async (args, asJson, onStep) => {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { base: { type: 'string' } } });
-  if (positionals.length !== 1) throw new Error('name one branch, as in: loupe --pr feature/search');
+  if (positionals.length !== 1) throw new Error('name one branch, as in: entiendo --pr feature/search');
   const report = await reviewPullRequest(path.resolve('.'), positionals[0], { base: values.base, onStep });
   const failed = [report.worse, report.duplicates, report.unused, report.architecture, report.errors].some((list) => list.length > 0);
   return { text: asJson ? JSON.stringify(report, null, 2) : pullRequestLines(report).join('\n'), failed };
@@ -216,6 +218,7 @@ const main = async (argv) => {
   const asJson = argv.includes('--json');
   const args = argv.filter((a) => a !== '--json');
   if (HELP_FLAGS.includes(args[0] ?? '--help')) return { text: USAGE, failed: args.length === 0 };
+  if (args[0] === '--version') return { text: manifest.version, failed: false };
   const useColor = !asJson && process.stdout.hasColors?.();
   const progress = startProgress(PROGRESS_LABELS.get(args[0]) ?? 'Reviewing');
   try {
@@ -231,6 +234,6 @@ try {
   console.log(text);
   process.exitCode = failed ? 1 : 0;
 } catch (error) {
-  console.error(`loupe: ${error.message}`);
+  console.error(`entiendo: ${error.message}`);
   process.exitCode = 2;
 }
