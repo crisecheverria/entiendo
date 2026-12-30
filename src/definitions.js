@@ -1,66 +1,26 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { languageOf } from './languages.js';
-import { parseTree } from './syntax-tree.js';
+import { child, RULES } from './definition-rules.js';
+import { isTestFile } from './git.js';
+import { familyOf, languageOf } from './languages.js';
+import { isInTestModule, parseTree } from './syntax-tree.js';
+import { findUses, findAlive } from './uses.js';
 
-const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
 const LOCK_OR_BINARY = /(^|[-.])lock(\.\w+)?$|\.(png|jpe?g|gif|ico|icns|webp|pdf|woff2?|ttf|otf|zip|gz|jar|wasm|node|so|dylib|mp[34]|wav)$/i;
 const MAX_BYTES = 1024 * 1024;
+const LAST_WORD = /[A-Za-z_][A-Za-z0-9_]*(?=\W*$)/;
 
-const child = (node, field) => node?.children.find((c) => c.field === field);
-const inside = (node, test) => Boolean(node.parent) && (test(node.parent) || inside(node.parent, test));
+const nameNodeOf = (node, rule) => (rule.types.includes(node.type) || rule.defines?.(node) ? child(node, 'name') : null);
 
-const HARMLESS_ATTRIBUTE = /^#\[(derive|inline|must_use|allow|expect|doc|deprecated|cold|track_caller)\b/;
-
-const rustAttributes = (node, text) => {
-  const siblings = node.parent.children;
-  const found = [];
-  for (let i = siblings.indexOf(node) - 1; ['attribute_item', 'line_comment', 'block_comment'].includes(siblings[i]?.type); i -= 1) found.push(text.slice(siblings[i].start, siblings[i].end));
-  return found.filter((attribute) => attribute.startsWith('#['));
-};
-
-const annotated = (node, text) => /@\w/.test(node.children.filter((c) => c.type === 'modifiers').map((c) => text.slice(c.start, c.end)).join());
-
-// A method of a Python class with a base class may override one a library calls.
-const isInheritingMethod = (node) => node.type === 'function_definition' && node.parent.parent?.type === 'class_definition' && Boolean(child(node.parent.parent, 'superclasses'));
-
-// What defines a name, and which of those something outside the code may call:
-// trait and interface methods, decorated or annotated code, accessors, entry points.
-const RULES = {
-  '.rs': {
-    types: ['function_item', 'struct_item', 'enum_item', 'trait_item', 'const_item', 'static_item', 'type_item', 'macro_definition'],
-    calledElsewhere: (node, name, text) =>
-      name === 'main' ||
-      inside(node, (n) => n.type === 'impl_item' && Boolean(child(n, 'trait'))) ||
-      rustAttributes(node, text).some((attribute) => !HARMLESS_ATTRIBUTE.test(attribute)),
-  },
-  '.py': {
-    types: ['function_definition', 'class_definition'],
-    calledElsewhere: (node, name) => /^(__.*__|test_.*)$/.test(name) || node.parent.type === 'decorated_definition' || isInheritingMethod(node),
-  },
-  '.go': {
-    types: ['function_declaration', 'method_declaration', 'type_spec'],
-    // An exported method may satisfy an interface of a library, such as error or http.Handler.
-    calledElsewhere: (node, name) => ['main', 'init'].includes(name) || (node.type === 'method_declaration' && /^[A-Z]/.test(name)),
-  },
-  '.java': {
-    types: ['method_declaration', 'class_declaration', 'interface_declaration', 'enum_declaration', 'record_declaration'],
-    calledElsewhere: (node, name, text) => name === 'main' || /^(get|set|is)[A-Z]/.test(name) || annotated(node, text),
-  },
-  '.lua': { types: ['function_declaration'], calledElsewhere: (_, name) => name.startsWith('__') },
-};
-
-const collect = (node, rule, text) => {
-  const nameNode = rule.types.includes(node.type) ? child(node, 'name') : null;
-  const name = nameNode && text.slice(nameNode.start, nameNode.end).match(WORD)?.at(-1);
-  const own = name && !rule.calledElsewhere(node, name, text) ? [{ name, line: node.line }] : [];
-  return [...own, ...node.children.flatMap((c) => collect(c, rule, text))];
-};
-
-export const readDefinitions = async (repo, file) => {
-  const language = languageOf(file);
-  const text = readFileSync(path.join(repo, file), 'utf8');
-  return collect(await parseTree(text, language.wasm), RULES[language.extensions[0]], text).map((definition) => ({ ...definition, file }));
+const collect = (node, context) => {
+  const { rule, text, file } = context;
+  if (isInTestModule(node, text)) return [];
+  const nameNode = nameNodeOf(node, rule);
+  const name = nameNode && LAST_WORD.exec(text.slice(nameNode.start, nameNode.end))?.[0];
+  const inside = node.children.flatMap((c) => collect(c, context));
+  if (!name || rule.calledElsewhere(node, name, text)) return inside;
+  const own = { name, file, line: node.line, nameStart: nameNode.start, nameEnd: nameNode.end, start: node.start, end: node.end, isPrivate: Boolean(rule.isPrivate?.(node)), isPublic: Boolean(rule.isPublic(node, name, text, file)), ...rule.describe?.(node, text) };
+  return [own, ...inside];
 };
 
 const readText = (file) => {
@@ -68,13 +28,34 @@ const readText = (file) => {
   return stats?.isFile() && stats.size <= MAX_BYTES ? readFileSync(file, 'utf8') : '';
 };
 
-// How often each name appears as a word anywhere in the repo: code, configs and docs alike.
-export const countMentions = (repo, files, names) => {
-  const counts = new Map([...names].map((name) => [name, 0]));
-  files
-    .filter((file) => !LOCK_OR_BINARY.test(file))
-    .forEach((file) => (readText(path.join(repo, file)).match(WORD) ?? []).forEach((word) => counts.has(word) && counts.set(word, counts.get(word) + 1)));
-  return counts;
+export const readDefinitions = async (repo, file) => {
+  const language = languageOf(file);
+  const text = readFileSync(path.join(repo, file), 'utf8');
+  return collect(await parseTree(text, language.wasm), { rule: RULES[language.extensions[0]], text, file });
+};
+
+const isWithin = (inner, outer) => inner !== outer && inner.start >= outer.start && inner.end <= outer.end;
+
+// Of an unused type only the type is worth telling, not everything in it.
+export const outermost = (definitions) =>
+  [...Map.groupBy(definitions, (d) => d.file).values()].flatMap((inFile) => inFile.filter((d) => !inFile.some((other) => isWithin(d, other) && (d.isTested || !other.isTested))));
+
+// The definitions nothing uses, and those only tests use.
+export const unusedDefinitions = async (repo, files, definitions) => {
+  const names = new Set(definitions.map((d) => d.name));
+  const families = new Set(definitions.map((d) => familyOf(d.file)));
+  const uses = new Map([...names].map((name) => [name, []]));
+  const types = [];
+  for (const file of files.filter((name) => !LOCK_OR_BINARY.test(name))) {
+    const text = readText(path.join(repo, file));
+    if (families.has(familyOf(file))) types.push(...(RULES[familyOf(file)]?.readTypes?.(text) ?? []));
+    const found = await findUses({ file, text, names, families, isTest: isTestFile(file) });
+    found.forEach((use) => uses.get(use.name).push(use));
+  }
+  const hierarchy = RULES['.java'].createHierarchy(types);
+  const alive = findAlive(definitions, uses, hierarchy);
+  const live = findAlive(definitions, new Map([...uses].map(([name, all]) => [name, all.filter((use) => !use.isTest)])), hierarchy);
+  return definitions.filter((d) => !live.has(d)).map((d) => ({ ...d, isTested: alive.has(d) }));
 };
 
 const MODULE_DECLARATION = /\bmod\s+(?:r#)?(\w+)\s*;/g;

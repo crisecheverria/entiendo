@@ -119,7 +119,7 @@ test('unused: names mentioned nowhere else, but not what a framework or trait ca
     'src/orphan.rs': 'pub fn go() {}\n',
     'src/js/inlined.js': 'go();\n',
     'src/js/loose.js': 'go();\n',
-    'app.py': 'def helper(): pass\n@route("/")\ndef page(): pass\nclass Kept:\n    def __repr__(self): pass\n',
+    'app.py': 'def helper(): helper()\n@route("/")\ndef page(): pass\nclass Kept:\n    def __repr__(self): pass\n',
     'README.md': 'Use `Kept` from Python.\n',
     'A.java': '@Component class Bean { @Override public void hook() {} public int getTotal() { return 1; } int leftover() { return 1; } }\n',
     'm.go': 'package main\nfunc main() {}\nfunc unusedGo() {}\n',
@@ -136,7 +136,7 @@ test('unused: names mentioned nowhere else, but not what a framework or trait ca
     'Unused file: src/orphan.rs:1 no',
   ]);
   commit();
-  write({ 'app.py': 'def helper(): pass\n@route("/")\ndef page(): pass\nclass Kept:\n    def __repr__(self): pass\ndef fresh(): pass\n' });
+  write({ 'app.py': 'def helper(): helper()\n@route("/")\ndef page(): pass\nclass Kept:\n    def __repr__(self): pass\ndef fresh(): pass\n' });
   assert.deepEqual(found(await findAddedUnused(repo)), ['Unused definition: app.py:6 fresh']);
 });
 

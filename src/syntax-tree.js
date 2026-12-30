@@ -82,7 +82,9 @@ export const syntaxError = (node) => {
 // A string is one token, as in JavaScript, not quotes and content apart.
 const STRING = /^(string|string_literal|raw_string_literal|interpreted_string_literal|char_literal)$/;
 
+export const isString = (node) => STRING.test(node.type);
+
 export const leaves = (node) => {
   if (isComment(node)) return [];
-  return node.children.length === 0 || STRING.test(node.type) ? [node] : node.children.flatMap(leaves);
+  return node.children.length === 0 || isString(node) ? [node] : node.children.flatMap(leaves);
 };

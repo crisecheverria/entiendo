@@ -15,7 +15,7 @@ import { findAddedUnused, findUnused } from './unused.js';
 const USAGE = `Usage:
   loupe <file>...                 review files, costliest problem first (quickfix format: file:line: message)
   loupe --changed [repo]          uncommitted changes vs HEAD
-  loupe --branch [base]           this branch vs base (default main)
+  loupe --branch [base]           this branch vs base (default: origin's main branch)
   loupe --pr <branch>             review someone's branch: every check, only what got worse, biggest drop first
     --base <ref>                  what it will be merged into (default: origin's main branch)
   loupe --hotspots [dir]          unhealthy files that change often: what to refactor first
@@ -42,7 +42,7 @@ Settings: an optional .loupe.json at the repo root, for example
     "ignore": ["public/js/texts.js", "legacy/", "**/*.stories.tsx"],
     "hotspots": { "excludeTests": true },
     "architecture": { "forbidden": [{ "from": "packages/ui/", "to": "packages/app/", "message": "ui is shared" }] },
-    "unused": { "entries": ["src/worker.ts"] }
+    "unused": { "entries": ["src/worker.ts"], "library": false, "calledByName": ["handle*"] }
   }
 ignore applies to every check except reviewing named files; a file you name yourself is always reviewed.
 
@@ -78,7 +78,7 @@ const reviewFiles = async (files, asJson) => {
 const reviewChanges = async (args, asJson) => {
   const branch = args[0] === '--branch';
   const repo = path.resolve(branch ? '.' : args[1] ?? '.');
-  const report = branch ? await checkBranch(repo, args[1] ?? 'main') : await checkUncommitted(repo);
+  const report = branch ? await checkBranch(repo, args[1]) : await checkUncommitted(repo);
   return { text: asJson ? JSON.stringify(report, null, 2) : changeLines(repo, report).join('\n'), failed: report.quality_gates === 'failed' };
 };
 

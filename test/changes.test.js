@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { checkUncommitted } from '../src/changes.js';
+import { checkBranch, checkUncommitted } from '../src/changes.js';
 
 let repo;
 const git = (...args) =>
@@ -39,4 +39,70 @@ test('renaming or removing a near-copy does not fail the check', async () => {
   assert.equal((await verdict()).verdict, 'stable');
   write(SEARCHES.slice(0, 3));
   assert.notEqual((await verdict()).verdict, 'degraded');
+});
+
+// Too deep and too many parameters: scores below 9, so as a new file it would fail.
+const UNHEALTHY = `export function walk(a, b, c, d, e, f) {
+${Array.from({ length: 12 }, (_, i) => `  if (a > ${i} && b > ${i} && c > ${i}) {\n    for (const x of d) {\n      if (x) {\n        while (e) {\n          f(x);\n        }\n      }\n    }\n  }\n`).join('')}}
+`;
+const at = (name) => path.join(repo, name);
+const commitUnhealthy = () => {
+  writeFileSync(at('old.js'), UNHEALTHY);
+  git('add', '-A');
+  git('commit', '-qm', 'unhealthy');
+};
+const MOVES = [
+  ['git mv', () => git('mv', 'old.js', 'new.js')],
+  ['mv', () => renameSync(at('old.js'), at('new.js'))],
+];
+
+for (const [how, move] of MOVES) {
+  test(`moving an unhealthy file with ${how} does not fail the check`, async () => {
+    commitUnhealthy();
+    move();
+    const status = git('status', '--porcelain').toString();
+    const report = await checkUncommitted(repo);
+    assert.deepEqual(report.results.map((r) => [r.name, r.verdict]), [['new.js', 'stable']]);
+    assert.ok(report.results[0]['old-score'] < 9);
+    assert.equal(report.quality_gates, 'passed');
+    assert.equal(git('status', '--porcelain').toString(), status);
+  });
+
+  test(`making a file worse while moving it with ${how} still fails the check`, async () => {
+    commitUnhealthy();
+    move();
+    writeFileSync(at('new.js'), UNHEALTHY.replace('a > 0 &&', 'a > 0 && a < 99 && a !== 7 &&').replace('f) {', 'f, g, h) {'));
+    assert.equal((await checkUncommitted(repo)).results[0].verdict, 'degraded');
+  });
+}
+
+test('a file moved on a branch is compared with its old self', async () => {
+  commitUnhealthy();
+  git('checkout', '-qb', 'feature');
+  git('mv', 'old.js', 'new.js');
+  git('commit', '-qm', 'move');
+  const report = await checkBranch(repo, 'main');
+  assert.deepEqual(report.results.map((r) => [r.name, r.verdict]), [['new.js', 'stable']]);
+});
+
+test('a new unhealthy file still fails the check', async () => {
+  writeFileSync(at('new.js'), UNHEALTHY);
+  assert.equal((await verdict()).verdict, 'new-unhealthy');
+});
+
+test('a file that cannot be read fails the check', async () => {
+  writeFileSync(at('broken.js'), 'function (');
+  const report = await checkUncommitted(repo);
+  assert.deepEqual(report.metadata.unreadable, ['broken.js']);
+  assert.equal(report.quality_gates, 'failed');
+});
+
+test('a branch is compared with the main branch, whatever its name', async () => {
+  git('branch', '-m', 'main', 'master');
+  git('checkout', '-qb', 'feature');
+  writeFileSync(at('new.js'), 'export const a = 1;\n');
+  const report = await checkBranch(repo);
+  assert.equal(report.base_ref, 'master');
+  assert.equal(report.results[0].verdict, 'new');
+  await assert.rejects(checkBranch(repo, 'nowhere'), /unknown base "nowhere"/);
 });

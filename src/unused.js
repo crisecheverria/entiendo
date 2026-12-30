@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createAliasResolver } from './aliases.js';
 import { isScript, isSupported } from './analyze.js';
 import { isIgnored, loadConfig, matchesPattern } from './config.js';
-import { countMentions, orphanRustFiles, readDefinitions } from './definitions.js';
+import { orphanRustFiles, outermost, readDefinitions, unusedDefinitions } from './definitions.js';
 import { findEntries } from './entries.js';
 import { git, isTestFile, repoRoot } from './git.js';
 import { createResolver, importsOf } from './imports.js';
@@ -136,7 +136,21 @@ const checkScripts = (repo, config, allNames) => {
 
 const isEntry = (name, config) => config.unused.entries.some((pattern) => matchesPattern(name, pattern));
 
-// Names in the other languages count as used when they appear anywhere else in the repo.
+// Nobody here may use a library's public code, and tests using it is what tests are for.
+// Unless the settings say whether this is a library, public code only tests use is left out.
+const isWorthTelling = ({ name, file, isPublic, isTested }, { unused: { library, calledByName } }) => {
+  if (calledByName.some((pattern) => path.matchesGlob(name, pattern))) return false;
+  if (isTested && TEST_SUPPORT.test(file)) return false;
+  return !isPublic || library === false || (library === undefined && !isTested);
+};
+
+const definitionFinding = ({ name, file, line, isPrivate, isPublic, isTested }) => {
+  if (isTested) return finding('Only used by tests', file, line, `${name} is not used by any other code`);
+  const reach = isPublic ? '; it is public, so code outside this repo may use it' : '';
+  return finding('Unused definition', file, line, `${name} is not used ${isPrivate ? 'in this file, and it is private' : `anywhere${reach}`}`);
+};
+
+// In the other languages names are matched, as their types aren't known.
 const checkOthers = async (repo, config, { names, allNames }) => {
   const errors = [];
   const definitions = [];
@@ -147,11 +161,11 @@ const checkOthers = async (repo, config, { names, allNames }) => {
       errors.push({ name, error: error.message });
     }
   }
-  const mentions = countMentions(repo, allNames, new Set(definitions.map((d) => d.name)));
+  const unused = await unusedDefinitions(repo, allNames, definitions);
   const orphans = new Set(names.some((name) => name.endsWith('.rs')) ? orphanRustFiles(repo, allNames, allNames) : []);
   const findings = [
     ...names.filter((name) => orphans.has(name) && !isEntry(name, config)).map((name) => finding('Unused file', name, 1, 'no `mod` declares this file, so it is never compiled')),
-    ...definitions.filter((d) => mentions.get(d.name) <= 1).map((d) => finding('Unused definition', d.file, d.line, `${d.name} is not mentioned anywhere else`)),
+    ...outermost(unused.filter((d) => isWorthTelling(d, config))).map(definitionFinding),
   ];
   return { findings, errors };
 };

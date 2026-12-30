@@ -3,13 +3,15 @@
 //   branches   each adds a path (cyclomatic complexity); nesting: each adds a level of depth
 //   arms       cases of a switch or match: a path each, but no level; `fallback` ones are free
 //   gaps       valid code the grammar can't read, blanked out so the rest still parses
+//   standIns   the same, but read as a plain name because the code around it needs one
 //   imports    left out when looking for duplicates
 //   chained    `else if` written as its own node
 //   logical    operators that add a path; conditionOnly ones count only in a condition's size
 const LANGUAGES = [
   {
     extensions: ['.rs'],
-    gaps: [/&raw\b(?!\s+(?:const|mut)\b)/g, /\bunsafe(?=\s+extern\b)/g],
+    gaps: [/\bunsafe(?=\s+extern\b)/g],
+    standIns: [/&raw\b(?!\s+(?:const|mut)\b)/g],
     imports: ['use_declaration'],
     wasm: 'tree-sitter-rust/tree-sitter-rust.wasm',
     functions: ['function_item'],
@@ -50,6 +52,14 @@ const LANGUAGES = [
   },
   {
     extensions: ['.java'],
+    // `import module x;`, the later types of `case A _, B _ ->`, and `Shape.` in `case Shape.Circle(var r)`.
+    gaps: [
+      /^[ \t]*import\s+module\s+[\w.]+\s*;/gm,
+      /,\s*[\w.]+\s+_(?=\s*(?:,|->|:|when\b))/g,
+      /(?<=(?:\b(?:instanceof|case)\s+|[(,]\s*)(?:final\s+)?)(?:[A-Z]\w*\.)+(?=[A-Z]\w*\s*\()/g,
+    ],
+    // A constructor may run code before `super(...)` or `this(...)` since Java 25.
+    standIns: [/(?<![.\w$])(?:super|this)(?=\s*\()/g],
     imports: ['import_declaration', 'package_declaration'],
     wasm: 'tree-sitter-java/tree-sitter-java.wasm',
     functions: ['method_declaration', 'constructor_declaration', 'compact_constructor_declaration'],

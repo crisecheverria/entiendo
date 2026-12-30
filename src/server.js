@@ -11,7 +11,7 @@ import { DEFAULT_LIMIT, DEFAULT_SINCE, findHotspots } from './hotspots.js';
 import { findOverlap } from './overlap.js';
 import { findAddedUnused, findUnused } from './unused.js';
 import { CONFIG_FILE, loadConfig } from './config.js';
-import { repoRoot } from './git.js';
+import { findBase, repoRoot } from './git.js';
 
 const SCALE = 'Scores run from 10.0 (optimal) to 1.0. 9.0-9.9 is green, 4.0-8.9 yellow (technical debt), below 4.0 red.';
 const LANGUAGES = 'JS/TS, Rust, Python, Go, Java or Lua';
@@ -22,6 +22,8 @@ const server = new McpServer({ name: 'loupe', version: '0.1.0' });
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 const failure = (error) => ({ isError: true, content: [{ type: 'text', text: String(error?.message ?? error) }] });
 const absolute = (file) => path.resolve(process.cwd(), file);
+
+const baseFor = (directory, scope, wanted) => (scope === 'branch' ? findBase(repoRoot(directory), wanted) : undefined);
 
 const run = (handler) => async (args) => {
   try {
@@ -58,7 +60,7 @@ server.registerTool(
 server.registerTool(
   'check_changes',
   {
-    description: `Compare the score of every modified, staged and untracked ${LANGUAGES} file against HEAD. quality_gates is "failed" when a file degraded (a lower score or one more near-copy) or a new file scores below 9. ${OFFLINE}`,
+    description: `Compare the score of every modified, staged and untracked ${LANGUAGES} file against HEAD. quality_gates is "failed" when a file degraded (a lower score or one more near-copy), a new file scores below 9, or a file could not be read. ${OFFLINE}`,
     inputSchema: repoInput,
   },
   run(async ({ git_repository_path }) => json(await checkUncommitted(absolute(git_repository_path)))),
@@ -67,8 +69,8 @@ server.registerTool(
 server.registerTool(
   'check_branch',
   {
-    description: `Branch-level check before a PR: compares every ${LANGUAGES} file changed since the merge base with base_ref (committed and uncommitted). quality_gates is "failed" when a file degraded or a new file scores below 9. ${OFFLINE}`,
-    inputSchema: { ...repoInput, base_ref: z.string().default('main').describe('Branch or ref to compare against (default main).') },
+    description: `Branch-level check before a PR: compares every ${LANGUAGES} file changed since the merge base with base_ref (committed and uncommitted). quality_gates is "failed" when a file degraded, a new file scores below 9, or a file could not be read. ${OFFLINE}`,
+    inputSchema: { ...repoInput, base_ref: z.string().optional().describe("Branch or ref to compare against (default: origin's main branch).") },
   },
   run(async ({ git_repository_path, base_ref }) => json(await checkBranch(absolute(git_repository_path), base_ref))),
 );
@@ -93,14 +95,14 @@ server.registerTool(
     inputSchema: {
       directory: z.string().describe('Absolute path to a git repository, or with scope "all" a folder inside it.'),
       scope: z.enum(['changed', 'branch', 'all']).default('changed').describe('changed: code added since HEAD. branch: code added since base_ref. all: everything in the directory.'),
-      base_ref: z.string().default('main').describe('Base for scope "branch" (default main).'),
+      base_ref: z.string().optional().describe('Base for scope "branch" (default: origin\'s main branch).'),
       limit: z.number().int().min(1).default(DEFAULT_LIMIT).describe(`How many blocks to list, longest first (default ${DEFAULT_LIMIT}).`),
     },
   },
   run(async ({ directory, scope, base_ref, limit }) => {
     const target = absolute(directory);
     if (scope === 'all') return json(await findDuplicates(target, { limit }));
-    return json(await findAddedDuplicates(target, { base: scope === 'branch' ? base_ref : undefined, limit }));
+    return json(await findAddedDuplicates(target, { base: baseFor(target, scope, base_ref), limit }));
   }),
 );
 
@@ -113,13 +115,13 @@ const registerScopedTool = (name, description, what, { checkAll, checkAdded }) =
       inputSchema: {
         directory: z.string().describe('Absolute path to a git repository, or with scope "all" a folder inside it.'),
         scope: z.enum(['changed', 'branch', 'all']).default('changed').describe(`changed: ${what} added since HEAD. branch: ${what} added since base_ref. all: everything in the directory.`),
-        base_ref: z.string().default('main').describe('Base for scope "branch" (default main).'),
+        base_ref: z.string().optional().describe('Base for scope "branch" (default: origin\'s main branch).'),
       },
     },
     run(async ({ directory, scope, base_ref }) => {
       const target = absolute(directory);
       if (scope === 'all') return json(await checkAll(target));
-      return json(await checkAdded(target, { base: scope === 'branch' ? base_ref : undefined }));
+      return json(await checkAdded(target, { base: baseFor(target, scope, base_ref) }));
     }),
   );
 
@@ -132,7 +134,7 @@ registerScopedTool(
 
 registerScopedTool(
   'unused',
-  `Find code nothing uses. JS/TS: files, exports and package.json dependencies, and files only tests use. Rust, Python, Go, Java and Lua: definitions whose name appears nowhere else, and Rust files no mod statement declares. Entry points are found from configs, scripts and path strings; name others under unused.entries in ${CONFIG_FILE}. Check a finding before deleting it.`,
+  `Find code nothing uses. JS/TS: files, exports and package.json dependencies, and files only tests use. Rust, Python, Go, Java and Lua: definitions no code uses (Java calls are matched by type where the file tells it, the rest by name), and ones only tests use, and Rust files no mod statement declares. Entry points are found from configs, scripts and path strings; name others under unused.entries in ${CONFIG_FILE}, and set unused.library there to true for a library or false for an application. Functions a framework calls by name go under unused.calledByName. Check a finding before deleting it.`,
   'code',
   { checkAll: findUnused, checkAdded: findAddedUnused },
 );

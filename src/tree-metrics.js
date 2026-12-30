@@ -140,9 +140,10 @@ const topLevelReport = (root, text, language) => {
 const outermostFunctions = (node, language) =>
   has(language.functions, node.type) ? [node] : node.children.flatMap((child) => outermostFunctions(child, language));
 
-// Keeps the length, so positions still fit the original text. `&raw` stays a value.
-const withoutGaps = (text, language) =>
-  (language.gaps ?? []).reduce((code, gap) => code.replace(gap, (found) => (found.startsWith('&') ? found.replace(/\w/g, 'x') : ' '.repeat(found.length))), text);
+const replaceAll = (text, patterns, character, by) => (patterns ?? []).reduce((code, pattern) => code.replace(pattern, (found) => found.replace(character, by)), text);
+
+// Keeps lengths and line breaks, so positions still fit the original text.
+const withoutGaps = (text, language) => replaceAll(replaceAll(text, language.gaps, /[^\r\n]/g, ' '), language.standIns, /\w/g, 'x');
 
 // What a token looks like with names and values ignored.
 const shapeOf = (leaf, value) => {

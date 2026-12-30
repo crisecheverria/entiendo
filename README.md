@@ -37,7 +37,7 @@ In a terminal, loupe shows what it is doing while you wait. Colors are for termi
 
 Add `--json` for JSON output. `loupe --help` lists every option.
 
-`--changed` and `--branch` fail when a file gets worse or a new file scores below 9. `--pr` fetches the branch and checks it in a temporary folder, so your own files aren't touched.
+`--changed` and `--branch` fail when a file gets worse, a new file scores below 9, or a file can't be read. `--branch` compares with origin's main branch unless you name another. A moved file is compared with its old self. `--pr` fetches the branch and checks it in a temporary folder, so your own files aren't touched.
 
 Checking a file:
 
@@ -97,9 +97,13 @@ Optional. Put a `.loupe.json` at the root of the repository you check:
   "ignore": ["legacy/", "**/*.stories.tsx"],
   "hotspots": { "excludeTests": true },
   "architecture": { "forbidden": [{ "from": "packages/ui/", "to": "packages/app/" }] },
-  "unused": { "entries": ["src/worker.ts"] }
+  "unused": { "entries": ["src/worker.ts"], "library": false, "calledByName": ["handle*"] }
 }
 ```
+
+`unused.library` is about public code in Rust, Python, Go, Java and Lua. Say `true` for a library: public code nothing here uses is then left out. Say `false` for an application: public code only tests use is then reported too.
+
+`unused.calledByName` names functions and methods in those languages that a framework finds by name, so nothing in your code calls them. `*` stands for any characters.
 
 ## Development
 
