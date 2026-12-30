@@ -125,6 +125,17 @@ test('Java: a call is only a use where the receiver can be of that type', async 
   assert.deepEqual(await unusedIn(files), ['draw', 'go']);
 });
 
+test('Java: methods of one name that call each other count only when one is called from outside', async () => {
+  const chain = (start) => ({
+    'A.java': 'class A { void go(B b) { b.go(null); } }\n',
+    'B.java': 'class B { void go(C c) { c.go(null); } }\n',
+    'C.java': 'class C { void go(A a) { a.go(null); } }\n',
+    'App.java': `class App { A a; B b; C c; public static void main(String[] args) { ${start} } }\n`,
+  });
+  assert.deepEqual(await unusedIn(chain('')), ['go', 'go', 'go']);
+  assert.deepEqual(await unusedIn(chain('new B().go(null);')), []);
+});
+
 test('Java: a receiver of unknown type may be any', async () => {
   const uses = ['var x = find(); x.go();', 'list.forEach(x -> x.go());', 'find().go();', 'inherited.go();', 'for (var x : list) x.go();', 'array[0].go();'];
   for (const use of uses) {

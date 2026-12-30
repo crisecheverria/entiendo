@@ -30,7 +30,7 @@ export const isCommit = (repo, ref) => succeeds(repo, ['rev-parse', '--verify', 
 
 export const findBase = (repo, wanted) => {
   const base = (wanted ? [wanted] : DEFAULT_BASES).find((ref) => isCommit(repo, ref));
-  if (!base) throw new Error(wanted ? `unknown base "${wanted}"` : 'no main branch found; name one with --base');
+  if (!base) throw new Error(wanted ? `unknown base "${wanted}"` : 'no main branch found; name the branch to compare with');
   return base;
 };
 

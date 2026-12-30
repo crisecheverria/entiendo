@@ -106,3 +106,9 @@ test('a branch is compared with the main branch, whatever its name', async () =>
   assert.equal(report.results[0].verdict, 'new');
   await assert.rejects(checkBranch(repo, 'nowhere'), /unknown base "nowhere"/);
 });
+
+test('without a main branch the check asks for one', async () => {
+  git('branch', '-m', 'main', 'trunk');
+  await assert.rejects(checkBranch(repo), /no main branch found; name the branch to compare with/);
+  assert.equal((await checkBranch(repo, 'trunk')).base_ref, 'trunk');
+});

@@ -75,13 +75,21 @@ const isNameOf = (use, definition) => use.file === definition.file && use.start 
 // the next, counts only if that one is used itself, or could be from outside.
 const aliveOfName = (same, uses, hierarchy) => {
   const alive = new Set(same.filter((d) => RULES[familyOf(d.file)].mayOverride?.(d, hierarchy)));
-  const candidates = uses.filter((use) => !same.some((d) => isNameOf(use, d)));
-  const isIdle = (use, d) => same.some((other) => other !== d && !other.isPublic && !alive.has(other) && isInside(use, other));
-  const isUsed = (d) => candidates.some((use) => reaches(use, d, hierarchy) && !isIdle(use, d));
-  // A Set grows while it is walked: each one found may make the uses inside it count.
-  const findMore = () => same.filter((d) => !alive.has(d) && isUsed(d)).forEach((d) => alive.add(d));
-  findMore();
-  for (const _ of alive) findMore();
+  const inFile = Map.groupBy(same, (d) => d.file);
+  const near = (use) => inFile.get(use.file) ?? [];
+  const candidates = uses
+    .filter((use) => !near(use).some((d) => isNameOf(use, d)))
+    .map((use) => ({ use, holders: near(use).filter((d) => !d.isPublic && isInside(use, d)) }));
+  const heldBy = new Map(same.map((d) => [d, candidates.filter(({ holders }) => holders.includes(d))]));
+  const counting = new Set();
+  const count = (list) => list.filter(({ holders }) => holders.every((d) => alive.has(d))).forEach((candidate) => counting.add(candidate));
+  const keep = (d) => {
+    alive.add(d);
+    count(heldBy.get(d));
+  };
+  count(candidates);
+  // A Set grows while it is walked: each definition found makes the uses inside it count.
+  for (const { use } of counting) same.filter((d) => !alive.has(d) && reaches(use, d, hierarchy)).forEach(keep);
   return alive;
 };
 
