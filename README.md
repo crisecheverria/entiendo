@@ -18,14 +18,15 @@ To update, run `npm install -g entiendo@latest`, then restart your AI agent if i
 
 ### Coming from loupe
 
-This project used to be called loupe. Links to the old GitHub address, and copies cloned from it, lead here. `.loupe.json` files still work. To switch to the new name:
+This project used to be called loupe, and was installed from a cloned folder. Links to the old GitHub address, and copies cloned from it, lead here. `.loupe.json` files still work. To switch to the new name:
 
 ```sh
-npm uninstall -g @crisecheverria/loupe    # removes the old `loupe` command
 npm install -g entiendo
 claude mcp remove --scope user loupe      # only if you added it to Claude Code
 claude mcp add --scope user entiendo -- entiendo-mcp
 ```
+
+The old `loupe` command came from `npm link`. To remove it, run `npm uninstall -g @crisecheverria/loupe` before you pull or delete the old folder. If you already did, delete `loupe` and `loupe-mcp` from the `bin` folder inside `npm prefix -g`.
 
 Then change `loupe` to `entiendo` in your `AGENTS.md`, `CLAUDE.md` and scripts.
 
