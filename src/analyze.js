@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -11,8 +12,12 @@ const SUPPORTED_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mt
 
 const COGNITIVE_PATTERN = /Cognitive Complexity from (\d+)/;
 
+// ESLint skips files outside its folder, and Windows has a root per drive. Only a file's name
+// matters here, so each one is read as if it were in this folder.
+const FOLDER = path.parse(process.cwd()).root;
+
 const eslint = new ESLint({
-  cwd: '/',
+  cwd: FOLDER,
   overrideConfigFile: true,
   ignore: false,
   overrideConfig: [
@@ -55,7 +60,7 @@ const cognitiveScores = (messages, functions) =>
 const parseError = (messages) => messages.find((m) => m.fatal);
 
 const analyzeScript = async (text, filePath) => {
-  const [result] = await eslint.lintText(text, { filePath, warnIgnored: false });
+  const [result] = await eslint.lintText(text, { filePath: path.join(FOLDER, path.basename(filePath)), warnIgnored: false });
   const messages = result?.messages ?? [];
   const fatal = parseError(messages);
   if (fatal) return { error: `Parse error at line ${fatal.line}: ${fatal.message}` };

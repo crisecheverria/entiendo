@@ -62,10 +62,12 @@ test('valid Rust the grammar does not know is still scored', async () => {
 });
 
 test('changed files with any name are checked', async () => {
-  write({ 'ñandú "x".js': 'export const a = 1;\n' });
+  // Windows allows no quotes in a name.
+  const odd = process.platform === 'win32' ? "ñandú 'x' $y.js" : 'ñandú "x".js';
+  write({ [odd]: 'export const a = 1;\n' });
   commit();
-  write({ 'ñandú "x".js': 'export const a = 2;\n', 'año.py': 'x = 1\n' });
-  assert.deepEqual((await checkUncommitted(repo)).results.map((r) => r.name).sort(), ['año.py', 'ñandú "x".js']);
+  write({ [odd]: 'export const a = 2;\n', 'año.py': 'x = 1\n' });
+  assert.deepEqual((await checkUncommitted(repo)).results.map((r) => r.name).sort(), ['año.py', odd]);
 });
 
 test('unused: what a published entry file passes on is used, in a private one it is not', async () => {

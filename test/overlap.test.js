@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { findOverlap } from '../src/overlap.js';
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'entiendo-overlap-test-')));
-const at = (name) => path.join(root, name);
+// Written as Git does: in full, and with forward slashes on Windows too.
+const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'entiendo-overlap-test-'))).split(path.sep).join('/');
+const at = (name) => `${root}/${name}`;
 const git = (name, ...args) =>
   execFileSync('git', ['-C', at(name), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { stdio: 'pipe', encoding: 'utf8' });
 const write = (name, files) => Object.entries(files).forEach(([file, text]) => writeFileSync(path.join(at(name), file), text));
